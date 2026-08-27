@@ -228,6 +228,8 @@ class KlipperService {
         this.state.simulated = false;
         this.addLog('system', `✅ Połączono z fizycznym Klipper Moonraker (${this.state.serverUrl})`);
         this.notify();
+        
+        // Subscribe to real-time telemetry
         this.sendJsonRpc('printer.objects.subscribe', {
           objects: {
             toolhead: null,
@@ -235,7 +237,27 @@ class KlipperService {
             heater_bed: null,
             fan: null,
             print_stats: null,
-            gcode_move: null
+            gcode_move: null,
+            chamber: null,
+            'heater_generic chamber': null,
+            'temperature_sensor chamber': null,
+            'temperature_fan chamber': null
+          }
+        });
+
+        // Immediately query current status for instant temperatures
+        this.sendJsonRpc('printer.objects.query', {
+          objects: {
+            toolhead: null,
+            extruder: null,
+            heater_bed: null,
+            fan: null,
+            print_stats: null,
+            gcode_move: null,
+            chamber: null,
+            'heater_generic chamber': null,
+            'temperature_sensor chamber': null,
+            'temperature_fan chamber': null
           }
         });
       };
@@ -278,8 +300,14 @@ class KlipperService {
   }
 
   private handleMoonrakerMessage(data: any) {
-    if (data.method === 'notify_status_update' && data.params && data.params[0]) {
-      const status = data.params[0];
+    // Check both notify_status_update notifications AND printer.objects.query / subscribe results
+    const status = (data.method === 'notify_status_update' && data.params && data.params[0])
+      ? data.params[0]
+      : (data.result && data.result.status)
+        ? data.result.status
+        : null;
+
+    if (status) {
       if (status.toolhead) {
         if (Array.isArray(status.toolhead.position)) {
           this.state.toolhead.x = status.toolhead.position[0];
@@ -297,12 +325,25 @@ class KlipperService {
         if (typeof status.heater_bed.target === 'number') this.state.bed.target = status.heater_bed.target;
         if (typeof status.heater_bed.power === 'number') this.state.bed.power = status.heater_bed.power;
       }
+      // Chamber heater or sensor
+      const chamberObj = status.chamber || status['heater_generic chamber'] || status['temperature_sensor chamber'] || status['temperature_fan chamber'];
+      if (chamberObj) {
+        if (typeof chamberObj.temperature === 'number') this.state.chamber.actual = chamberObj.temperature;
+        if (typeof chamberObj.target === 'number') this.state.chamber.target = chamberObj.target;
+        if (typeof chamberObj.power === 'number') this.state.chamber.power = chamberObj.power;
+      }
       if (status.fan && typeof status.fan.speed === 'number') {
         this.state.fan = status.fan.speed;
       }
       if (status.print_stats) {
         if (status.print_stats.state) this.state.printStats.state = status.print_stats.state;
         if (typeof status.print_stats.progress === 'number') this.state.printStats.progress = status.print_stats.progress;
+        if (typeof status.print_stats.filename === 'string') this.state.printStats.filename = status.print_stats.filename;
+        if (typeof status.print_stats.filament_used === 'number') this.state.printStats.filament_used = status.print_stats.filament_used;
+      }
+      if (status.gcode_move) {
+        if (typeof status.gcode_move.speed_factor === 'number') this.state.gcodeMove.speed_factor = status.gcode_move.speed_factor;
+        if (typeof status.gcode_move.extrude_factor === 'number') this.state.gcodeMove.extrude_factor = status.gcode_move.extrude_factor;
       }
       this.notify();
     }
@@ -343,6 +384,11 @@ class KlipperService {
       this.state.homedAxes = { x: true, y: true, z: true };
       this.state.toolhead = { x: 175, y: 175, z: 10, e: 0 };
       this.addLog('system', '// Axes X, Y, Z homed [G28]');
+    } else if (upper === 'TURN_OFF_HEATERS' || upper.startsWith('TURN_OFF_HEATERS')) {
+      this.state.extruder.target = 0;
+      this.state.bed.target = 0;
+      this.state.chamber.target = 0;
+      this.addLog('response', '// Wszystkie grzałki wyłączone (TURN_OFF_HEATERS -> 0°C)');
     } else if (upper.startsWith('M104') || upper.startsWith('M109')) {
       const match = upper.match(/S(\d+(\.\d+)?)/);
       if (match) {
@@ -354,6 +400,16 @@ class KlipperService {
       if (match) {
         this.state.bed.target = parseFloat(match[1]);
         this.addLog('response', `// Bed target set to ${this.state.bed.target}°C`);
+      }
+    } else if (upper.startsWith('SET_HEATER_TEMPERATURE')) {
+      const heaterMatch = upper.match(/HEATER=([a-zA-Z0-9_]+)/);
+      const targetMatch = upper.match(/TARGET=(\d+(\.\d+)?)/);
+      if (targetMatch) {
+        const tVal = parseFloat(targetMatch[1]);
+        const hName = heaterMatch ? heaterMatch[1].toLowerCase() : '';
+        if (hName.includes('bed')) this.state.bed.target = tVal;
+        else if (hName.includes('extruder')) this.state.extruder.target = tVal;
+        else if (hName.includes('chamber')) this.state.chamber.target = tVal;
       }
     } else if (upper.startsWith('M106')) {
       const match = upper.match(/S(\d+)/);
@@ -467,6 +523,26 @@ class KlipperService {
   public setZOffset(offset: number) {
     this.state.zOffset = offset;
     this.sendGcode(`SET_GCODE_OFFSET Z_ADJUST=${offset.toFixed(3)} MOVE=1`);
+    this.notify();
+  }
+
+  public homeAll() {
+    soundSynth.playRelayClick(true);
+    this.sendGcode('G28');
+  }
+
+  public emergencyStop() {
+    soundSynth.playAlarm();
+    this.sendGcode('M112');
+  }
+
+  public turnOffHeaters() {
+    soundSynth.playRelayClick(false);
+    this.sendGcode('TURN_OFF_HEATERS\nM104 S0\nM140 S0');
+    this.state.extruder.target = 0;
+    this.state.bed.target = 0;
+    this.state.chamber.target = 0;
+    this.addLog('system', '❄️ Wymuszone wyłączenie wszystkich grzałek (0°C)');
     this.notify();
   }
 

@@ -131,7 +131,7 @@ const DEFAULT_TASKS: ServiceTask[] = [
   {
     id: 't1',
     title: 'Smarowanie Prowadnic Liniowych MGN9 / MGN12',
-    category: 'Smarowanie',
+    category: 'lubrication',
     intervalHours: 150,
     hoursLeft: 18,
     dueDate: '2026-09-01',
@@ -142,7 +142,7 @@ const DEFAULT_TASKS: ServiceTask[] = [
   {
     id: 't2',
     title: 'Kontrola i Naciąg Pasków Gates 2GT (110 Hz)',
-    category: 'Mechanika',
+    category: 'belts',
     intervalHours: 100,
     hoursLeft: 4,
     dueDate: '2026-08-28',
@@ -153,7 +153,7 @@ const DEFAULT_TASKS: ServiceTask[] = [
   {
     id: 't3',
     title: 'Wymiana / Inspekcja Wkładu Węglowego Nevermore',
-    category: 'Filtracja',
+    category: 'fans',
     intervalHours: 200,
     hoursLeft: 65,
     dueDate: '2026-09-15',
@@ -164,7 +164,7 @@ const DEFAULT_TASKS: ServiceTask[] = [
   {
     id: 't4',
     title: 'Czyszczenie / Dokręcenie Dyszy na Gorąco (285°C)',
-    category: 'Hotend',
+    category: 'nozzle',
     intervalHours: 50,
     hoursLeft: 0,
     dueDate: '2026-08-26',

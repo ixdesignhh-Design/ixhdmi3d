@@ -75,6 +75,8 @@ import {
   Rocket, 
   Printer, 
   ChevronDown,
+  ChevronUp,
+  ChevronRight,
   Sun,
   Moon,
   Palette,
@@ -82,13 +84,18 @@ import {
   Cpu,
   BookOpen,
   Wrench,
-  HelpCircle
+  HelpCircle,
+  EyeOff,
+  Eye,
+  CheckSquare,
+  Square,
+  SlidersHorizontal
 } from 'lucide-react';
 
 interface AppMenuItem {
   id: AppModuleId;
   name: string;
-  category: 'Główne Moduły' | 'Aplikacje i Media' | 'Diagnostyka i Serwis';
+  category: 'Sterowanie & Ruch' | 'Aplikacje i Media' | 'Diagnostyka i Kalibracja';
   icon: React.ReactNode;
   desc: string;
 }
@@ -97,14 +104,14 @@ const APP_MODULES_LIST: AppMenuItem[] = [
   {
     id: 'cockpit',
     name: 'Kokpit Główny Maszyny',
-    category: 'Główne Moduły',
+    category: 'Sterowanie & Ruch',
     icon: <Sliders className="w-4 h-4 text-amber-400" />,
-    desc: 'Główny panel sterowania wybranego stylu graficznego (osie XYZ, temperatury, hebel prędkości)'
+    desc: 'Główny panel sterowania wybranego stylu graficznego (osie XYZ, temperatury, heble, suwaki)'
   },
   {
     id: 'help_center',
     name: 'Baza Pomocy & Serwis',
-    category: 'Główne Moduły',
+    category: 'Aplikacje i Media',
     icon: <BookOpen className="w-4 h-4 text-cyan-400" />,
     desc: 'Instrukcje serwisowe, naciąganie pasków, rozwiązywanie problemów i baza wiedzy online'
   },
@@ -146,38 +153,51 @@ const APP_MODULES_LIST: AppMenuItem[] = [
   {
     id: 'full_calib',
     name: 'Pełna Kalibracja Maszyny',
-    category: 'Diagnostyka i Serwis',
+    category: 'Diagnostyka i Kalibracja',
     icon: <Cpu className="w-4 h-4 text-cyan-400" />,
     desc: 'PID grzałek, Bed Mesh, Probe Z-Offset, Rotation Distance i Pressure Advance'
   },
   {
     id: 'imu_lab',
     name: 'Laboratorium IMU ADXL345',
-    category: 'Diagnostyka i Serwis',
+    category: 'Diagnostyka i Kalibracja',
     icon: <Activity className="w-4 h-4 text-rose-400" />,
     desc: 'Sztuczny horyzont pochylenia ramy i analiza Input Shaper w czasie rzeczywistym'
   },
   {
     id: 'workshop',
     name: 'Terminal G-Code & Warsztat',
-    category: 'Diagnostyka i Serwis',
+    category: 'Diagnostyka i Kalibracja',
     icon: <Wrench className="w-4 h-4 text-yellow-400" />,
     desc: 'Screws Tilt 3D, Cold Pull Wizard, licznik szpul filamentu i konsola G-Code'
   },
   {
     id: 'media_ai',
     name: 'Media Hub & Asystent AI',
-    category: 'Diagnostyka i Serwis',
+    category: 'Diagnostyka i Kalibracja',
     icon: <Sparkles className="w-4 h-4 text-purple-400" />,
     desc: 'Asystent druku AI, szybkie komendy Moonraker i tutoriale wideo'
   },
   {
     id: 'gc9a01_dial',
     name: 'Okrągły Enkoder GC9A01',
-    category: 'Diagnostyka i Serwis',
+    category: 'Sterowanie & Ruch',
     icon: <RotateCw className="w-4 h-4 text-teal-400" />,
     desc: 'Wirtualny 1.28-calowy okrągły wyświetlacz z enkoderem obrotowym'
   }
+];
+
+const DEFAULT_PINNED_APPS: AppModuleId[] = [
+  'cockpit',
+  'help_center',
+  'radio_analog',
+  'browser_center',
+  'mini_games',
+  'weather_calendar',
+  'notes_center',
+  'full_calib',
+  'imu_lab',
+  'workshop'
 ];
 
 function HmiAppInner() {
@@ -202,6 +222,38 @@ function HmiAppInner() {
   const [muted, setMuted] = useState<boolean>(false);
   const [showEstopConfirm, setShowEstopConfirm] = useState<boolean>(false);
 
+  // Bottom taskbar customization & visibility
+  const [taskbarHidden, setTaskbarHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('klipper_hmi_taskbar_hidden') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [pinnedAppIds, setPinnedAppIds] = useState<AppModuleId[]>(() => {
+    try {
+      const saved = localStorage.getItem('klipper_hmi_pinned_apps');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return DEFAULT_PINNED_APPS;
+  });
+
+  const [customizeTaskbarOpen, setCustomizeTaskbarOpen] = useState<boolean>(false);
+
+  // Accordion collapsed state for menu drawer
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
+    'themes': true,
+    'Sterowanie & Ruch': true,
+    'Aplikacje i Media': true,
+    'Diagnostyka i Kalibracja': true
+  });
+
+  const toggleCategory = (cat: string) => {
+    soundSynth.playDeepClick();
+    setExpandedCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
+  };
+
   useEffect(() => {
     const unsub = klipper.subscribe((newState) => {
       setPrinterState({ ...newState });
@@ -221,6 +273,39 @@ function HmiAppInner() {
     soundSynth.playDeepClick();
     setActiveView(newView);
     setSidebarOpen(false);
+  };
+
+  const handleToggleTaskbarHidden = (hide: boolean) => {
+    soundSynth.playMembraneSnap();
+    setTaskbarHidden(hide);
+    try {
+      localStorage.setItem('klipper_hmi_taskbar_hidden', String(hide));
+    } catch {}
+  };
+
+  const handleTogglePinApp = (id: AppModuleId) => {
+    soundSynth.playDeepClick();
+    setPinnedAppIds((prev) => {
+      let updated: AppModuleId[];
+      if (prev.includes(id)) {
+        if (prev.length <= 1) return prev; // Keep at least one
+        updated = prev.filter((item) => item !== id);
+      } else {
+        updated = [...prev, id];
+      }
+      try {
+        localStorage.setItem('klipper_hmi_pinned_apps', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleResetPinnedApps = () => {
+    soundSynth.playRelayClick(true);
+    setPinnedAppIds(DEFAULT_PINNED_APPS);
+    try {
+      localStorage.setItem('klipper_hmi_pinned_apps', JSON.stringify(DEFAULT_PINNED_APPS));
+    } catch {}
   };
 
   const handleSaveConnection = (e: React.FormEvent) => {
@@ -257,7 +342,7 @@ function HmiAppInner() {
   return (
     <div
       id="app-root-viewport"
-      className={`w-screen h-screen max-w-[100vw] max-h-[100vh] overflow-hidden ${themeStyles.rootBg} flex flex-col select-none touch-manipulation font-sans transition-colors duration-300`}
+      className={`w-screen h-screen max-w-[100vw] max-h-[100vh] overflow-hidden ${themeStyles.rootBg} flex flex-col select-none touch-manipulation font-sans transition-colors duration-300 relative`}
     >
       {/* Splash Screen */}
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
@@ -417,6 +502,19 @@ function HmiAppInner() {
             </button>
           </div>
 
+          {/* Quick Instant Heater Shutoff Button */}
+          <button
+            id="btn-quick-shutoff-heaters"
+            onClick={() => {
+              klipper.turnOffHeaters();
+            }}
+            title="Natychmiast wyłącz wszystkie grzałki (0°C)"
+            className="px-2.5 py-1.5 rounded-xl border border-sky-500/40 bg-sky-950/40 hover:bg-sky-900/60 active:scale-95 text-sky-300 text-xs font-bold flex items-center gap-1 transition shadow-sm"
+          >
+            <Flame className="w-3.5 h-3.5 text-sky-400" />
+            <span className="hidden xl:inline">WYŁĄCZ GRZAŁKI (0°C)</span>
+          </button>
+
           {/* Quick Telemetry */}
           <div className={`hidden lg:flex items-center gap-2.5 ${themeStyles.badge} px-2.5 py-1 rounded-xl text-xs font-mono`}>
             <div className="flex items-center gap-1">
@@ -513,7 +611,7 @@ function HmiAppInner() {
         </div>
       </header>
 
-      {/* Side App Navigation Drawer */}
+      {/* Side App Navigation Drawer (Podzielone na przejrzyste kategorie z wysuwanym menu) */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex">
           {/* Backdrop */}
@@ -523,16 +621,16 @@ function HmiAppInner() {
           />
 
           {/* Drawer Content */}
-          <div className={`relative w-88 max-w-[85vw] h-full ${themeStyles.cardBg} border-r-2 shadow-2xl flex flex-col z-10`}>
+          <div className={`relative w-96 max-w-[85vw] h-full ${themeStyles.cardBg} border-r-2 shadow-2xl flex flex-col z-10`}>
             {/* Drawer Header */}
-            <div className={`p-4 ${themeStyles.cardHeaderBg} flex items-center justify-between`}>
-              <div className="flex items-center gap-2">
+            <div className={`p-4 ${themeStyles.cardHeaderBg} flex items-center justify-between border-b ${themeStyles.borderColor}`}>
+              <div className="flex items-center gap-2.5">
                 <div className={`p-2 rounded-xl ${themeStyles.badge}`}>
                   <Menu className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className={`font-bold text-sm ${themeStyles.headingText} uppercase tracking-wider`}>Voron Klipper HMI</h2>
-                  <p className={`text-[10px] ${themeStyles.subtleText}`}>Styl: {currentThemeInfo.name}</p>
+                  <h2 className={`font-black text-sm ${themeStyles.headingText} uppercase tracking-wider`}>Voron Klipper HMI</h2>
+                  <p className={`text-[10px] ${themeStyles.subtleText}`}>Motyw: {currentThemeInfo.name}</p>
                 </div>
               </div>
               <button
@@ -543,88 +641,127 @@ function HmiAppInner() {
               </button>
             </div>
 
-            {/* Menu List Categorized */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-4">
-              {/* Graphic Themes Selection Section in Sidebar */}
-              <div className="space-y-1.5">
-                <div className={`text-[10px] font-black ${themeStyles.subtleText} uppercase tracking-widest px-2 flex items-center gap-1.5`}>
-                  <Palette className="w-3.5 h-3.5" />
-                  <span>Wybór Stylu Graficznego (Motyw)</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {GRAPHIC_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleSelectTheme(t.id)}
-                      className={`p-2 rounded-xl border text-left text-xs font-bold transition flex flex-col gap-0.5 ${
-                        activeTheme === t.id
-                          ? themeStyles.activeTab
-                          : `${themeStyles.innerBoxBg} hover:opacity-80`
-                      }`}
-                    >
-                      <span className="truncate">{t.name}</span>
-                      {activeTheme === t.id && (
-                        <span className="text-[8px] uppercase tracking-wider font-extrabold">✓ AKTYWNY</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
+            {/* Menu List Divided into Collapsible Categories */}
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              {/* Category 0: Graphic Themes (Styl Graficzny) */}
+              <div className={`rounded-2xl border ${themeStyles.borderColor} overflow-hidden ${themeStyles.innerBoxBg}`}>
+                <button
+                  onClick={() => toggleCategory('themes')}
+                  className={`w-full p-2.5 flex items-center justify-between text-xs font-black uppercase tracking-wider ${themeStyles.cardHeaderBg}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-amber-400" />
+                    <span>1. Motywy & Styl Graficzny</span>
+                  </div>
+                  {expandedCategories['themes'] ? <ChevronUp className="w-4 h-4 opacity-70" /> : <ChevronDown className="w-4 h-4 opacity-70" />}
+                </button>
+
+                {expandedCategories['themes'] && (
+                  <div className="p-2 grid grid-cols-2 gap-1.5">
+                    {GRAPHIC_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => handleSelectTheme(t.id)}
+                        className={`p-2 rounded-xl border text-left text-xs font-bold transition flex flex-col gap-0.5 ${
+                          activeTheme === t.id
+                            ? themeStyles.activeTab
+                            : `${themeStyles.cardBg} hover:opacity-80`
+                        }`}
+                      >
+                        <span className="truncate">{t.name}</span>
+                        {activeTheme === t.id && (
+                          <span className="text-[8px] uppercase tracking-wider font-extrabold text-amber-300">✓ AKTYWNY</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* Applications & Modules Sections */}
-              {(['Główne Moduły', 'Aplikacje i Media', 'Diagnostyka i Serwis'] as const).map((category) => (
-                <div key={category} className="space-y-1.5">
-                  <div className={`text-[10px] font-black ${themeStyles.subtleText} uppercase tracking-widest px-2`}>
-                    {category}
+              {/* Categorized Application Modules */}
+              {(['Sterowanie & Ruch', 'Aplikacje i Media', 'Diagnostyka i Kalibracja'] as const).map((category, idx) => {
+                const isExpanded = expandedCategories[category] !== false;
+                const items = APP_MODULES_LIST.filter((item) => item.category === category);
+                return (
+                  <div key={category} className={`rounded-2xl border ${themeStyles.borderColor} overflow-hidden ${themeStyles.innerBoxBg}`}>
+                    <button
+                      onClick={() => toggleCategory(category)}
+                      className={`w-full p-2.5 flex items-center justify-between text-xs font-black uppercase tracking-wider ${themeStyles.cardHeaderBg}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {category === 'Sterowanie & Ruch' && <Sliders className="w-4 h-4 text-amber-400" />}
+                        {category === 'Aplikacje i Media' && <Globe className="w-4 h-4 text-teal-400" />}
+                        {category === 'Diagnostyka i Kalibracja' && <Cpu className="w-4 h-4 text-cyan-400" />}
+                        <span>{idx + 2}. {category} ({items.length})</span>
+                      </div>
+                      {isExpanded ? <ChevronUp className="w-4 h-4 opacity-70" /> : <ChevronDown className="w-4 h-4 opacity-70" />}
+                    </button>
+
+                    {isExpanded && (
+                      <div className="p-2 space-y-1.5">
+                        {items.map((item) => {
+                          const isActive = activeView === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              onClick={() => handleSelectView(item.id)}
+                              className={`w-full p-2 rounded-xl border text-left flex items-start gap-2.5 transition-all ${
+                                isActive
+                                  ? themeStyles.activeTab
+                                  : `${themeStyles.cardBg} hover:opacity-90`
+                              }`}
+                            >
+                              <div className="p-1.5 rounded-lg bg-black/20 shrink-0 mt-0.5">
+                                {item.icon}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-xs truncate">{item.name}</span>
+                                  {isActive && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/20">
+                                      OTWARTE
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] opacity-75 mt-0.5 leading-snug line-clamp-1">{item.desc}</p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    {APP_MODULES_LIST.filter((item) => item.category === category).map((item) => {
-                      const isActive = activeView === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => handleSelectView(item.id)}
-                          className={`w-full p-2.5 rounded-xl border text-left flex items-start gap-3 transition-all ${
-                            isActive
-                              ? themeStyles.activeTab
-                              : `${themeStyles.innerBoxBg} hover:opacity-90`
-                          }`}
-                        >
-                          <div className="p-1.5 rounded-lg bg-black/20 shrink-0 mt-0.5">
-                            {item.icon}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-xs truncate">{item.name}</span>
-                              {isActive && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/20">
-                                  OTWARTE
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[10px] opacity-75 mt-0.5 leading-snug line-clamp-2">{item.desc}</p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
+
+              {/* Quick Taskbar Settings Trigger inside Drawer */}
+              <div className="pt-2">
+                <button
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setCustomizeTaskbarOpen(true);
+                  }}
+                  className={`w-full p-2.5 rounded-xl border ${themeStyles.borderColor} ${themeStyles.badge} flex items-center justify-center gap-2 text-xs font-bold hover:opacity-90 transition`}
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-amber-400" />
+                  <span>Personalizuj Dolny Pasek Zadań</span>
+                </button>
+              </div>
             </div>
 
             {/* Drawer Footer */}
-            <div className={`p-3 ${themeStyles.cardHeaderBg} flex items-center justify-between`}>
+            <div className={`p-3 ${themeStyles.cardHeaderBg} flex items-center justify-between border-t ${themeStyles.borderColor}`}>
               <button
                 onClick={() => {
                   setSidebarOpen(false);
                   setSettingsOpen(true);
                 }}
-                className={`flex items-center gap-2 text-xs py-1 px-2 rounded ${themeStyles.secondaryBtn} transition`}
+                className={`flex items-center gap-2 text-xs py-1.5 px-2.5 rounded-lg ${themeStyles.secondaryBtn} transition font-bold`}
               >
                 <Settings className="w-4 h-4" />
                 <span>Ustawienia WebSocket</span>
               </button>
-              <span className={`text-[9px] ${themeStyles.subtleText} font-mono`}>v2.0.0 Pro</span>
+              <span className={`text-[9px] ${themeStyles.subtleText} font-mono`}>v2.4 Klipper PRO</span>
             </div>
           </div>
         </div>
@@ -691,53 +828,162 @@ function HmiAppInner() {
       {/* Daily Animated Printing Assistant Robot */}
       <DailyPrintRobot onOpenHelpCenter={() => setActiveView('help_center')} />
 
-      {/* Persistent Bottom Touch Quick Navigation Bar (Dolny Pasek Dotykowy dla Kiosku Raspberry Pi) */}
-      <nav 
-        id="hmi-bottom-quick-bar" 
-        className={`h-12 ${themeStyles.bottomBarBg} ${themeStyles.bottomBarBorder} px-2 flex items-center justify-between z-40 shrink-0 select-none overflow-x-auto gap-1 transition-colors duration-300`}
-      >
-        {/* Direct Thumb-Switch Application Buttons */}
-        <div className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none">
-          {[
-            { id: 'cockpit', label: 'Kokpit 3D', icon: <Sliders className="w-3.5 h-3.5" />, color: 'text-amber-400' },
-            { id: 'help_center', label: 'Baza Pomocy', icon: <BookOpen className="w-3.5 h-3.5" />, color: 'text-cyan-400' },
-            { id: 'radio_analog', label: 'Retro Radio', icon: <Radio className="w-3.5 h-3.5" />, color: 'text-amber-500' },
-            { id: 'browser_center', label: 'MakerWorld 3D', icon: <Globe className="w-3.5 h-3.5" />, color: 'text-teal-400' },
-            { id: 'mini_games', label: 'Gry Arcade', icon: <Gamepad2 className="w-3.5 h-3.5" />, color: 'text-purple-400' },
-            { id: 'weather_calendar', label: 'Pogoda & Serwis', icon: <CloudSun className="w-3.5 h-3.5" />, color: 'text-sky-400' },
-            { id: 'notes_center', label: 'Notatnik', icon: <FileText className="w-3.5 h-3.5" />, color: 'text-lime-400' },
-            { id: 'full_calib', label: 'Kalibracja', icon: <Cpu className="w-3.5 h-3.5" />, color: 'text-cyan-400' },
-            { id: 'imu_lab', label: 'IMU ADXL345', icon: <Activity className="w-3.5 h-3.5" />, color: 'text-rose-400' },
-            { id: 'workshop', label: 'Warsztat G-Code', icon: <Terminal className="w-3.5 h-3.5" />, color: 'text-yellow-400' }
-          ].map((item) => {
-            const isActive = activeView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => handleSelectView(item.id as any)}
-                className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all ${
-                  isActive ? themeStyles.activeTab : themeStyles.inactiveTab
-                }`}
-              >
-                <span className={item.color}>{item.icon}</span>
-                <span className="text-[11px] whitespace-nowrap">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Quick Menu Button on Right */}
+      {/* Floating Toggle Pill when Taskbar is Hidden */}
+      {taskbarHidden && (
         <button
-          onClick={() => {
-            soundSynth.playMembraneSnap();
-            setSidebarOpen(true);
-          }}
-          className={`px-3 py-1 ${themeStyles.badge} hover:opacity-80 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 ml-1 shadow-sm`}
+          onClick={() => handleToggleTaskbarHidden(false)}
+          className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-40 bg-neutral-950/90 text-amber-400 hover:text-amber-300 border border-amber-500/50 px-3.5 py-1 rounded-full text-xs font-black shadow-2xl flex items-center gap-1.5 backdrop-blur transition-all active:scale-95"
+          title="Pokaż dolny pasek zadań"
         >
-          <Menu className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Wszystkie ({APP_MODULES_LIST.length})</span>
+          <ChevronUp className="w-3.5 h-3.5" />
+          <span>POKAŻ PASEK ZADAŃ</span>
         </button>
-      </nav>
+      )}
+
+      {/* Persistent Customizable Bottom Touch Taskbar (Dolny Pasek Dotykowy z personalizacją i możliwością ukrycia) */}
+      {!taskbarHidden && (
+        <nav 
+          id="hmi-bottom-quick-bar" 
+          className={`h-12 ${themeStyles.bottomBarBg} ${themeStyles.bottomBarBorder} px-2 flex items-center justify-between z-40 shrink-0 select-none gap-1 transition-all duration-300`}
+        >
+          {/* Direct Pinned Thumb-Switch Application Buttons */}
+          <div className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none flex-1">
+            {APP_MODULES_LIST.filter((item) => pinnedAppIds.includes(item.id)).map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => handleSelectView(item.id)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all ${
+                    isActive ? themeStyles.activeTab : themeStyles.inactiveTab
+                  }`}
+                >
+                  <span className="shrink-0">{item.icon}</span>
+                  <span className="text-[11px] whitespace-nowrap">{item.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Action Tools: Personalizacja, Ukryj Pasek, Wszystkie Aplikacje */}
+          <div className="flex items-center gap-1 shrink-0 ml-1">
+            {/* Taskbar Personalization Button */}
+            <button
+              onClick={() => {
+                soundSynth.playDeepClick();
+                setCustomizeTaskbarOpen(true);
+              }}
+              title="Personalizuj aplikacje na dolnym pasku"
+              className={`p-1.5 ${themeStyles.badge} hover:opacity-80 rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden xl:inline text-[11px]">Personalizuj</span>
+            </button>
+
+            {/* Hide Taskbar Button */}
+            <button
+              onClick={() => handleToggleTaskbarHidden(true)}
+              title="Ukryj dolny pasek zadań (zwiększ widok ekranu)"
+              className={`p-1.5 ${themeStyles.badge} hover:opacity-80 rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm text-neutral-400`}
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              <span className="hidden 2xl:inline text-[11px]">Ukryj</span>
+            </button>
+
+            {/* Full Menu Button */}
+            <button
+              onClick={() => {
+                soundSynth.playMembraneSnap();
+                setSidebarOpen(true);
+              }}
+              className={`px-2.5 py-1 ${themeStyles.activeTab} rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm`}
+            >
+              <Menu className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline text-[11px]">Menu</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Taskbar Personalization Modal (Personalizacja Paska Zadań) */}
+      {customizeTaskbarOpen && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className={`${themeStyles.cardBg} p-5 max-w-lg w-full rounded-2xl border-2 ${themeStyles.borderColor} shadow-2xl space-y-4 max-h-[90vh] flex flex-col`}>
+            <div className={`flex items-center justify-between border-b ${themeStyles.borderColor} pb-3`}>
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-amber-400" />
+                <span className={`font-black text-sm ${themeStyles.headingText} uppercase tracking-wider`}>
+                  Personalizacja Dolnego Paska Zadań
+                </span>
+              </div>
+              <button
+                onClick={() => setCustomizeTaskbarOpen(false)}
+                className={`p-1 rounded-lg ${themeStyles.secondaryBtn}`}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className={`text-xs ${themeStyles.subtleText}`}>
+              Zaznacz aplikacje i moduły, które mają być stale widoczne na dolnym pasku szybkiego dostępu:
+            </p>
+
+            <div className="flex-1 overflow-y-auto space-y-2 p-1">
+              {APP_MODULES_LIST.map((item) => {
+                const isPinned = pinnedAppIds.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleTogglePinApp(item.id)}
+                    className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition ${
+                      isPinned 
+                        ? `${themeStyles.activeTab} border-amber-500/50` 
+                        : `${themeStyles.innerBoxBg} opacity-70 hover:opacity-100`
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1.5 rounded-lg bg-black/20">
+                        {item.icon}
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs">{item.name}</div>
+                        <div className="text-[10px] opacity-70">{item.category}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {isPinned ? (
+                        <CheckSquare className="w-5 h-5 text-amber-400" />
+                      ) : (
+                        <Square className="w-5 h-5 opacity-40" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={`flex items-center justify-between border-t ${themeStyles.borderColor} pt-3`}>
+              <button
+                onClick={handleResetPinnedApps}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${themeStyles.secondaryBtn}`}
+              >
+                Przywróć Domyślne
+              </button>
+
+              <button
+                onClick={() => {
+                  soundSynth.playRelayClick(true);
+                  setCustomizeTaskbarOpen(false);
+                }}
+                className={`px-4 py-1.5 rounded-xl text-xs font-black ${themeStyles.activeTab} shadow`}
+              >
+                Zatwierdź ({pinnedAppIds.length} aktywnych)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Moonraker Connection Settings Modal */}
       {settingsOpen && (
@@ -749,41 +995,44 @@ function HmiAppInner() {
                 onClick={() => setSettingsOpen(false)}
                 className="font-mono font-bold hover:opacity-75"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className={`text-xs ${themeStyles.subtleText} leading-relaxed`}>
-              Adres IP lub domenowy serwera Klipper / Moonraker na Twoim Raspberry Pi (domyślnie port 7125).
-            </p>
-
             <form onSubmit={handleSaveConnection} className="space-y-3">
               <div>
-                <label className={`block text-[11px] font-bold ${themeStyles.subtleText} uppercase tracking-wider mb-1`}>
-                  Adres Host:Port
+                <label className={`text-xs font-mono block mb-1 ${themeStyles.subtleText}`}>
+                  Adres IP / Host Klippera:
                 </label>
                 <input
                   type="text"
                   value={hostInput}
                   onChange={(e) => setHostInput(e.target.value)}
-                  placeholder="127.0.0.1:7125"
-                  className={`w-full p-2.5 text-xs font-mono outline-none ${themeStyles.inputBg}`}
+                  className={`w-full p-2 font-mono text-sm border ${themeStyles.borderColor} ${themeStyles.innerBoxBg} rounded focus:outline-none`}
+                  placeholder="127.0.0.1:7125 lub 192.168.1.100"
                 />
+              </div>
+
+              <div className="p-3 bg-cyan-950/30 border border-cyan-800 rounded text-xs space-y-1">
+                <p className="font-bold text-cyan-300">💡 Wskazówka Kiosk:</p>
+                <p className="text-cyan-400 opacity-90">
+                  Dla lokalnego ekranu dotykowego Raspberry Pi użyj domyślnego adresu <code className="bg-black px-1 rounded">127.0.0.1:7125</code>.
+                </p>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(false)}
-                  className={`px-3 py-1.5 ${themeStyles.secondaryBtn} text-xs`}
+                  className={`px-3 py-1.5 text-xs font-mono ${themeStyles.secondaryBtn} rounded`}
                 >
                   Anuluj
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-1.5 ${themeStyles.primaryBtn} text-xs shadow-lg`}
+                  className={`px-3 py-1.5 text-xs font-mono ${themeStyles.primaryBtn} rounded font-bold`}
                 >
-                  Zapisz & Połącz
+                  Połącz z Klipperem
                 </button>
               </div>
             </form>
@@ -791,36 +1040,36 @@ function HmiAppInner() {
         </div>
       )}
 
-      {/* Demo Suite Modal */}
+      {/* Master Show-Off Suite Modal */}
       <DemoSuiteModal
         isOpen={demoModalOpen}
         onClose={() => setDemoModalOpen(false)}
         state={printerState}
       />
 
-      {/* Emergency E-Stop Confirmation Modal */}
+      {/* E-Stop Confirmation Dialog */}
       {showEstopConfirm && (
-        <div className="fixed inset-0 bg-red-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-neutral-950 border-4 border-rose-600 rounded-2xl p-6 max-w-sm w-full text-center space-y-4 shadow-[0_0_50px_rgba(225,29,72,0.8)]">
-            <div className="text-4xl animate-bounce">🚨</div>
-            <h2 className="font-mono font-black text-rose-500 text-lg uppercase tracking-wider">
-              AWARYJNE ZATRZYMANIE (M112)
-            </h2>
+        <div className="fixed inset-0 bg-red-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-neutral-900 border-4 border-red-600 p-6 max-w-sm w-full rounded-2xl text-center space-y-4 shadow-2xl">
+            <AlertOctagon className="w-16 h-16 text-red-500 mx-auto animate-bounce" />
+            <h3 className="text-lg font-black text-white uppercase tracking-wider">
+              AWARYJNY STOP (M112)
+            </h3>
             <p className="text-xs text-neutral-300">
-              Czy na pewno chcesz natychmiast wyłączyć wszystkie silniki i grzałki drukarki?
+              Czy na pewno chcesz natychmiast odciąć zasilanie grzałek i silników maszyny?
             </p>
-            <div className="flex justify-center gap-3 pt-2">
+            <div className="flex gap-2">
               <button
                 onClick={() => setShowEstopConfirm(false)}
-                className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-xl font-bold text-xs"
+                className="flex-1 py-2 bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-bold rounded-xl"
               >
-                Anuluj
+                ANULUJ
               </button>
               <button
                 onClick={handleTriggerEstop}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-black rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-rose-600/50"
+                className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-black rounded-xl uppercase shadow-lg shadow-red-600/50"
               >
-                WYKONAJ M112
+                POTWIERDŹ M112
               </button>
             </div>
           </div>
@@ -830,10 +1079,12 @@ function HmiAppInner() {
   );
 }
 
-export default function App() {
+export function App() {
   return (
     <ThemeProvider>
       <HmiAppInner />
     </ThemeProvider>
   );
 }
+
+export default App;

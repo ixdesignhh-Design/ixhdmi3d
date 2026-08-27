@@ -6,8 +6,7 @@
 class SoundSynthesizer {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
-  private noiseNode: AudioBufferSourceNode | null = null;
-  private noiseGain: GainNode | null = null;
+  private lastSoundTime: number = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -36,6 +35,10 @@ class SoundSynthesizer {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
   }
 
   public toggleMute(): boolean {
@@ -115,10 +118,14 @@ class SoundSynthesizer {
   }
 
   /**
-   * Deep tactile 3D mechanical button click
+   * Deep tactile 3D mechanical button click (Throttled to prevent UI lag)
    */
   public playDeepClick(_arg?: any): void {
     if (this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastSoundTime < 30) return;
+    this.lastSoundTime = nowMs;
+
     const ctx = this.getContext();
     if (!ctx) return;
     try {
@@ -146,6 +153,10 @@ class SoundSynthesizer {
    */
   public playRelayClick(engage = true): void {
     if (this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastSoundTime < 30) return;
+    this.lastSoundTime = nowMs;
+
     const ctx = this.getContext();
     if (!ctx) return;
     try {
@@ -173,6 +184,10 @@ class SoundSynthesizer {
    */
   public playStepperStep(speedMultiplier = 1.0): void {
     if (this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastSoundTime < 30) return;
+    this.lastSoundTime = nowMs;
+
     const ctx = this.getContext();
     if (!ctx) return;
     try {
@@ -228,6 +243,10 @@ class SoundSynthesizer {
    */
   public playRadioTuning(): void {
     if (this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastSoundTime < 30) return;
+    this.lastSoundTime = nowMs;
+
     const ctx = this.getContext();
     if (!ctx) return;
     try {
