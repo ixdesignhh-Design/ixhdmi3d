@@ -1,0 +1,6 @@
+{
+  "name": "Klipper HMI Touch Controller",
+  "description": "IX Design Studio High-Speed Klipper HMI with Fighter Jet HUD Cockpit, Aluminum Warp Throttle, Floating GC9A01 Dial, Retro Tube Radio, MakerWorld Browser, Arcade Games, Weather & Maintenance Calendar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

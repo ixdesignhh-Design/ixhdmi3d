@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+:root {
+  --neon: #00ff41;
+  --bg: #0a0a0a;
+  --surface: #1a1a1a;
+  --border: #333333;
+}
+
+html, body, #root {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #000000;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.industrial-shadow {
+  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.8), 2px 2px 2px rgba(255, 255, 255, 0.05);
+}
+
+.led-glow {
+  filter: drop-shadow(0 0 5px var(--neon));
+}
+
+.led-glow-amber {
+  filter: drop-shadow(0 0 5px #f59e0b);
+}
+
+.led-glow-red {
+  filter: drop-shadow(0 0 5px #ef4444);
+}
+
+.led-glow-cyan {
+  filter: drop-shadow(0 0 5px #06b6d4);
+}
+
+.btn-metal {
+  background: linear-gradient(145deg, #222222, #111111);
+  border: 1px solid #444444;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.08s ease-in-out;
+}
+
+.btn-metal:hover {
+  background: linear-gradient(145deg, #2a2a2a, #161616);
+  border-color: #555555;
+}
+
+.btn-metal:active {
+  background: #000000;
+  box-shadow: inset 0 0 10px #000000;
+  transform: translateY(1px);
+}
+
+.scanline {
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+              linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+  background-size: 100% 4px, 3px 100%;
+  pointer-events: none;
+}
+
+/* Hide scrollbars in dense industrial panels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Authentic 3D Industrial Machine Button & Surface Shading */
+.btn-industrial-3d {
+  background: linear-gradient(180deg, #4f5b6d 0%, #343d4a 45%, #232a34 100%);
+  box-shadow: 
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.6),
+    0 4px 6px -1px rgba(0, 0, 0, 0.7),
+    0 2px 4px -1px rgba(0, 0, 0, 0.5);
+  border: 1px solid #5a677b;
+  border-bottom-color: #1a2027;
+  border-radius: 8px;
+  transition: all 0.06s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+
+.btn-industrial-3d:hover {
+  background: linear-gradient(180deg, #5b687c 0%, #3d4756 45%, #2a323d 100%);
+  border-color: #6a7990;
+}
+
+.btn-industrial-3d:active {
+  background: linear-gradient(180deg, #1c222b 0%, #28303c 60%, #323b49 100%);
+  box-shadow: 
+    inset 0 3px 6px rgba(0, 0, 0, 0.9),
+    inset 0 0 2px rgba(0, 0, 0, 0.8),
+    0 1px 1px rgba(0, 0, 0, 0.4);
+  transform: translateY(2px);
+}
+
+/* Light Industrial Grey Button (Siemens / Fanuc Classic RAL 7035) */
+.btn-industrial-light-3d {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 45%, #cbd5e1 100%);
+  box-shadow: 
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(100, 116, 139, 0.6),
+    0 4px 6px -1px rgba(0, 0, 0, 0.25),
+    0 2px 4px -1px rgba(0, 0, 0, 0.15);
+  border: 1px solid #94a3b8;
+  border-bottom-color: #64748b;
+  color: #0f172a;
+  transition: all 0.06s ease-out;
+}
+
+.btn-industrial-light-3d:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 45%, #e2e8f0 100%);
+}
+
+.btn-industrial-light-3d:active {
+  background: linear-gradient(180deg, #cbd5e1 0%, #e2e8f0 60%, #f8fafc 100%);
+  box-shadow: 
+    inset 0 3px 5px rgba(0, 0, 0, 0.3),
+    0 1px 1px rgba(0, 0, 0, 0.1);
+  transform: translateY(2px);
+}
+
+/* Emergency & Danger 3D Red Button */
+.btn-industrial-red-3d {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 50%, #7f1d1d 100%);
+  box-shadow: 
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(185, 28, 28, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.6);
+  border: 1px solid #f87171;
+  border-bottom-color: #450a0a;
+}
+
+.btn-industrial-red-3d:active {
+  background: linear-gradient(180deg, #450a0a 0%, #7f1d1d 60%, #991b1b 100%);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.95);
+  transform: translateY(2px);
+}
+
+/* Machine Panel Screws */
+.screw-rivet {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #94a3b8 0%, #475569 60%, #1e293b 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.8);
+  position: relative;
+  display: inline-block;
+}
+
+.screw-rivet::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 2px;
+  width: 6px;
+  height: 1.5px;
+  background: #0f172a;
+  transform: rotate(45deg);
+}
+
