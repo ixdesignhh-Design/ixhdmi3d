@@ -87,6 +87,9 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
   const dragStartYRef = useRef<number>(0);
   const dragStartValRef = useRef<number>(0);
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   // Sync fan when state changes externally
   useEffect(() => {
     setFanKnobVal(Math.round(state.fan * 100));
@@ -111,13 +114,16 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    canvas.width = 440;
+    canvas.height = 190;
+
     let animId: number;
     let lastTime = 0;
     let scanlineOffset = 0;
 
     const render = (time: number) => {
       // Throttle render to ~30 FPS to keep CPU cool on touch displays
-      if (time - lastTime < 32) {
+      if (time - lastTime < 33) {
         animId = requestAnimationFrame(render);
         return;
       }
@@ -126,6 +132,7 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
       scanlineOffset = (scanlineOffset + 3) % canvas.height;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+      const curState = stateRef.current;
       const w = canvas.width;
       const h = canvas.height;
 
@@ -168,7 +175,7 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
         ctx.beginPath();
         for (let i = 0; i < w; i += 4) {
           const t = time * 0.002 + i * 0.04;
-          const yExt = h / 2 - 20 - Math.sin(t) * 15 - (state.extruder.actual - 200) * 0.35;
+          const yExt = h / 2 - 20 - Math.sin(t) * 15 - (curState.extruder.actual > 0 ? (curState.extruder.actual - 200) * 0.35 : 0);
           if (i === 0) ctx.moveTo(i, yExt);
           else ctx.lineTo(i, yExt);
         }
@@ -179,7 +186,7 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
         ctx.beginPath();
         for (let i = 0; i < w; i += 4) {
           const t = time * 0.0015 + i * 0.03;
-          const yBed = h / 2 + 25 - Math.cos(t) * 12 - (state.bed.actual - 60) * 0.35;
+          const yBed = h / 2 + 25 - Math.cos(t) * 12 - (curState.bed.actual > 0 ? (curState.bed.actual - 60) * 0.35 : 0);
           if (i === 0) ctx.moveTo(i, yBed);
           else ctx.lineTo(i, yBed);
         }
@@ -188,9 +195,9 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
         // Technical annotations on canvas
         ctx.fillStyle = primaryColor;
         ctx.font = 'bold 11px monospace';
-        ctx.fillText(`HOTEND: ${state.extruder.actual.toFixed(1)}°C / ${state.extruder.target}°C`, 10, 20);
-        ctx.fillText(`STÓŁ:   ${state.bed.actual.toFixed(1)}°C / ${state.bed.target}°C`, 10, 36);
-        ctx.fillText(`KOMORA: ${(state.chamber?.actual || 24.5).toFixed(1)}°C`, 10, 52);
+        ctx.fillText(`HOTEND: ${curState.extruder.actual.toFixed(1)}°C / ${curState.extruder.target}°C`, 10, 20);
+        ctx.fillText(`STÓŁ:   ${curState.bed.actual.toFixed(1)}°C / ${curState.bed.target}°C`, 10, 36);
+        ctx.fillText(`KOMORA: ${(curState.chamber?.actual || 0).toFixed(1)}°C`, 10, 52);
       } else if (crtMode === 'dro_pos' || crtMode === 'gcode_vector') {
         // Draw 2D Bed Perimeter Wireframe
         const bedMargin = 20;
@@ -202,8 +209,8 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
         ctx.strokeRect(bedMargin, bedMargin, bedW, bedH);
 
         // Toolhead Position Crosshair
-        const tx = bedMargin + (Math.max(0, Math.min(300, state.toolhead.x)) / 300) * bedW;
-        const ty = bedMargin + (1 - Math.max(0, Math.min(300, state.toolhead.y)) / 300) * bedH;
+        const tx = bedMargin + (Math.max(0, Math.min(300, curState.toolhead.x)) / 300) * bedW;
+        const ty = bedMargin + (1 - Math.max(0, Math.min(300, curState.toolhead.y)) / 300) * bedH;
 
         const pulse = (Math.sin(time * 0.005) + 1) * 3;
         ctx.beginPath();
@@ -219,7 +226,7 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
 
         ctx.fillStyle = primaryColor;
         ctx.font = 'bold 10px monospace';
-        ctx.fillText(`X:${state.toolhead.x.toFixed(1)} Y:${state.toolhead.y.toFixed(1)} Z:${state.toolhead.z.toFixed(1)}`, 10, h - 8);
+        ctx.fillText(`X:${curState.toolhead.x.toFixed(1)} Y:${curState.toolhead.y.toFixed(1)} Z:${curState.toolhead.z.toFixed(1)}`, 10, h - 8);
       } else {
         // Diagnostics Sine Pattern
         ctx.strokeStyle = primaryColor;
@@ -244,7 +251,7 @@ export const Classic90sCncPanel: React.FC<Classic90sCncPanelProps> = ({ state })
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [crtMode, crtPhosphorColor, state.toolhead.x, state.toolhead.y, state.extruder.actual, state.extruder.target, state.bed.actual, state.bed.target, state.chamber?.actual]);
+  }, [crtMode, crtPhosphorColor]);
 
   // ==========================================
   // INTERACTIVE ROTARY KNOB HANDLERS (MOUSE & TOUCH)

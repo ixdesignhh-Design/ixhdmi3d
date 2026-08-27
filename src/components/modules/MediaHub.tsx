@@ -401,10 +401,11 @@ export const MediaHub: React.FC = () => {
             <div className="md:col-span-2 flex flex-col h-full bg-black rounded-lg overflow-hidden border border-neutral-800">
               <div className="flex-1 relative w-full h-full min-h-[220px]">
                 <iframe
+                  key={currentVideoId}
                   className="w-full h-full absolute inset-0 border-0"
-                  src={`https://www.youtube-nocookie.com/embed/${currentVideoId}?autoplay=1&rel=0&enablejsapi=1`}
+                  src={`https://www.youtube.com/embed/${currentVideoId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
                   title="Workshop Video Player"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
                 />
               </div>
@@ -415,6 +416,9 @@ export const MediaHub: React.FC = () => {
                   type="text"
                   value={videoInput}
                   onChange={(e) => setVideoInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handlePlayVideo(videoInput);
+                  }}
                   placeholder="Wklej link YouTube lub Video ID (np. jfKfPfyJRdk)..."
                   className="flex-1 bg-neutral-900 border border-neutral-800 px-2.5 py-1.5 rounded text-xs font-mono text-white outline-none focus:border-rose-500"
                 />
@@ -422,8 +426,15 @@ export const MediaHub: React.FC = () => {
                   onClick={() => handlePlayVideo(videoInput)}
                   className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-mono font-bold text-xs rounded flex items-center gap-1 active:scale-95 transition-all"
                 >
-                  <Play className="w-3 h-3" />
+                  <Play className="w-3 h-3 fill-current" />
                   <span>Odtwórz</span>
+                </button>
+                <button
+                  onClick={() => window.open(`https://www.youtube.com/watch?v=${currentVideoId}`, '_blank', 'noopener,noreferrer')}
+                  className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded border border-neutral-700"
+                  title="Otwórz na YouTube w nowej karcie"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

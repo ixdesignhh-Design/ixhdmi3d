@@ -8,43 +8,46 @@
  * Unified Theme Engine: Every view and module dynamically adapts to the selected visual style.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { ThemeId, PrinterState } from './types';
 import { klipper } from './services/klipperMoonraker';
 import { soundSynth } from './audio/synth';
 import { ThemeProvider, useAppTheme, AppModuleId, GRAPHIC_THEMES } from './context/ThemeContext';
+import { VirtualKeyboardProvider } from './context/VirtualKeyboardContext';
+import { RadioProvider } from './context/RadioContext';
 
-// Themes & Cockpits
-import { FighterJetCockpit } from './components/themes/FighterJetCockpit';
-import { Industrial3DMachine } from './components/themes/Industrial3DMachine';
-import { Classic90sCncPanel } from './components/themes/Classic90sCncPanel';
-import { StudioLightMode } from './components/themes/StudioLightMode';
-import { StudioDarkMode } from './components/themes/StudioDarkMode';
-import { CustomStudioMode } from './components/themes/CustomStudioMode';
-import { ImmersiveIndustrial } from './components/themes/ImmersiveIndustrial';
-import { CncCockpit } from './components/themes/CncCockpit';
-import { DjMixerDeck } from './components/themes/DjMixerDeck';
-import { OscilloscopeTektronix } from './components/themes/OscilloscopeTektronix';
-import { ModularStudio } from './components/themes/ModularStudio';
-import { Win98Classic } from './components/themes/Win98Classic';
-import { WinXpLuna } from './components/themes/WinXpLuna';
+// Lazy-loaded Themes (Independent isolated services)
+const FighterJetCockpit = React.lazy(() => import('./components/themes/FighterJetCockpit').then(m => ({ default: m.FighterJetCockpit })));
+const Industrial3DMachine = React.lazy(() => import('./components/themes/Industrial3DMachine').then(m => ({ default: m.Industrial3DMachine })));
+const Classic90sCncPanel = React.lazy(() => import('./components/themes/Classic90sCncPanel').then(m => ({ default: m.Classic90sCncPanel })));
+const StudioLightMode = React.lazy(() => import('./components/themes/StudioLightMode').then(m => ({ default: m.StudioLightMode })));
+const StudioDarkMode = React.lazy(() => import('./components/themes/StudioDarkMode').then(m => ({ default: m.StudioDarkMode })));
+const CustomStudioMode = React.lazy(() => import('./components/themes/CustomStudioMode').then(m => ({ default: m.CustomStudioMode })));
+const ImmersiveIndustrial = React.lazy(() => import('./components/themes/ImmersiveIndustrial').then(m => ({ default: m.ImmersiveIndustrial })));
+const CncCockpit = React.lazy(() => import('./components/themes/CncCockpit').then(m => ({ default: m.CncCockpit })));
+const DjMixerDeck = React.lazy(() => import('./components/themes/DjMixerDeck').then(m => ({ default: m.DjMixerDeck })));
+const OscilloscopeTektronix = React.lazy(() => import('./components/themes/OscilloscopeTektronix').then(m => ({ default: m.OscilloscopeTektronix })));
+const ModularStudio = React.lazy(() => import('./components/themes/ModularStudio').then(m => ({ default: m.ModularStudio })));
+const Win98Classic = React.lazy(() => import('./components/themes/Win98Classic').then(m => ({ default: m.Win98Classic })));
+const WinXpLuna = React.lazy(() => import('./components/themes/WinXpLuna').then(m => ({ default: m.WinXpLuna })));
 
-// Dedicated Modules
-import { MaintenanceHelpCenter } from './components/modules/MaintenanceHelpCenter';
-import { FullCalibrationSuite } from './components/modules/FullCalibrationSuite';
-import { ImuVibrationLab } from './components/modules/ImuVibrationLab';
-import { WorkshopTools } from './components/modules/WorkshopTools';
-import { MediaHub } from './components/modules/MediaHub';
-import { Gc9a01Encoder } from './components/modules/Gc9a01Encoder';
-import { RetroAnalogRadio } from './components/modules/RetroAnalogRadio';
-import { WebBrowserCenter } from './components/modules/WebBrowserCenter';
-import { MiniGamesCenter } from './components/modules/MiniGamesCenter';
-import { WeatherCalendarCenter } from './components/modules/WeatherCalendarCenter';
-import { OperatorNotesCenter } from './components/modules/OperatorNotesCenter';
+// Lazy-loaded Dedicated Modules
+const MaintenanceHelpCenter = React.lazy(() => import('./components/modules/MaintenanceHelpCenter').then(m => ({ default: m.MaintenanceHelpCenter })));
+const FullCalibrationSuite = React.lazy(() => import('./components/modules/FullCalibrationSuite').then(m => ({ default: m.FullCalibrationSuite })));
+const ImuVibrationLab = React.lazy(() => import('./components/modules/ImuVibrationLab').then(m => ({ default: m.ImuVibrationLab })));
+const WorkshopTools = React.lazy(() => import('./components/modules/WorkshopTools').then(m => ({ default: m.WorkshopTools })));
+const MediaHub = React.lazy(() => import('./components/modules/MediaHub').then(m => ({ default: m.MediaHub })));
+const Gc9a01Encoder = React.lazy(() => import('./components/modules/Gc9a01Encoder').then(m => ({ default: m.Gc9a01Encoder })));
+const RetroAnalogRadio = React.lazy(() => import('./components/modules/RetroAnalogRadio').then(m => ({ default: m.RetroAnalogRadio })));
+const WebBrowserCenter = React.lazy(() => import('./components/modules/WebBrowserCenter').then(m => ({ default: m.WebBrowserCenter })));
+const MiniGamesCenter = React.lazy(() => import('./components/modules/MiniGamesCenter').then(m => ({ default: m.MiniGamesCenter })));
+const WeatherCalendarCenter = React.lazy(() => import('./components/modules/WeatherCalendarCenter').then(m => ({ default: m.WeatherCalendarCenter })));
+const OperatorNotesCenter = React.lazy(() => import('./components/modules/OperatorNotesCenter').then(m => ({ default: m.OperatorNotesCenter })));
 
 // Common Floating / Overlay Components
 import { DailyPrintRobot } from './components/common/DailyPrintRobot';
 import { FloatingGc9a01Dial } from './components/common/FloatingGc9a01Dial';
+import { FloatingRadioWidget } from './components/common/FloatingRadioWidget';
 import { SplashScreen } from './components/common/SplashScreen';
 import { DemoSuiteModal } from './components/DemoSuiteModal';
 
@@ -769,61 +772,73 @@ function HmiAppInner() {
 
       {/* Main Viewport Container */}
       <main className="flex-1 w-full overflow-hidden relative">
-        {/* Render Cockpit of the Active Graphic Theme when activeView is 'cockpit' */}
-        {activeView === 'cockpit' && (
-          <>
-            {activeTheme === 'classic_90s_cnc' && <Classic90sCncPanel state={printerState} />}
-            {activeTheme === 'studio_light' && <StudioLightMode state={printerState} />}
-            {activeTheme === 'win98' && <Win98Classic state={printerState} />}
-            {activeTheme === 'win_xp' && <WinXpLuna state={printerState} />}
-            {activeTheme === 'fighter_jet' && <FighterJetCockpit state={printerState} />}
-            {activeTheme === 'studio_dark' && <StudioDarkMode state={printerState} />}
-            {activeTheme === 'industrial_3d' && <Industrial3DMachine state={printerState} />}
-            {activeTheme === 'cnc_cockpit' && <CncCockpit state={printerState} />}
-            {activeTheme === 'oscilloscope' && <OscilloscopeTektronix state={printerState} />}
-            {activeTheme === 'dj_mixer' && <DjMixerDeck state={printerState} />}
-            {activeTheme === 'modular' && <ModularStudio state={printerState} />}
-            {activeTheme === 'custom_studio' && <CustomStudioMode state={printerState} />}
-            {activeTheme === 'immersive' && <ImmersiveIndustrial state={printerState} />}
-          </>
-        )}
-        
-        {/* Render Dedicated Applications & Modules (All dynamically themed) */}
-        {activeView === 'help_center' && <MaintenanceHelpCenter />}
-        {activeView === 'radio_analog' && <RetroAnalogRadio />}
-        {activeView === 'browser_center' && <WebBrowserCenter />}
-        {activeView === 'mini_games' && <MiniGamesCenter />}
-        {activeView === 'weather_calendar' && <WeatherCalendarCenter />}
-        {activeView === 'notes_center' && <OperatorNotesCenter />}
-
-        {activeView === 'full_calib' && (
-          <div className="w-full h-full p-2 sm:p-3">
-            <FullCalibrationSuite state={printerState} />
-          </div>
-        )}
-        {activeView === 'imu_lab' && (
-          <div className="w-full h-full p-2 sm:p-3">
-            <ImuVibrationLab state={printerState} />
-          </div>
-        )}
-        {activeView === 'workshop' && (
-          <div className="w-full h-full p-2 sm:p-3">
-            <WorkshopTools state={printerState} />
-          </div>
-        )}
-        {activeView === 'media_ai' && (
-          <div className="w-full h-full p-2 sm:p-3">
-            <MediaHub />
-          </div>
-        )}
-        {activeView === 'gc9a01_dial' && (
-          <div className="w-full h-full p-2 sm:p-3 flex items-center justify-center">
-            <div className="w-full max-w-md h-full max-h-[500px]">
-              <Gc9a01Encoder state={printerState} />
+        <Suspense
+          fallback={
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-amber-400 font-mono gap-3">
+              <div className="w-10 h-10 border-4 border-amber-500/30 border-t-amber-400 rounded-full animate-spin" />
+              <span className="text-xs font-bold uppercase tracking-widest animate-pulse">Ładowanie modułu / motywu...</span>
             </div>
-          </div>
-        )}
+          }
+        >
+          {/* Render Cockpit of the Active Graphic Theme when activeView is 'cockpit' */}
+          {activeView === 'cockpit' && (
+            <>
+              {activeTheme === 'classic_90s_cnc' && <Classic90sCncPanel state={printerState} />}
+              {activeTheme === 'studio_light' && <StudioLightMode state={printerState} />}
+              {activeTheme === 'win98' && <Win98Classic state={printerState} />}
+              {activeTheme === 'win_xp' && <WinXpLuna state={printerState} />}
+              {activeTheme === 'fighter_jet' && <FighterJetCockpit state={printerState} />}
+              {activeTheme === 'studio_dark' && <StudioDarkMode state={printerState} />}
+              {activeTheme === 'industrial_3d' && <Industrial3DMachine state={printerState} />}
+              {activeTheme === 'cnc_cockpit' && <CncCockpit state={printerState} />}
+              {activeTheme === 'oscilloscope' && <OscilloscopeTektronix state={printerState} />}
+              {activeTheme === 'dj_mixer' && <DjMixerDeck state={printerState} />}
+              {activeTheme === 'modular' && <ModularStudio state={printerState} />}
+              {activeTheme === 'custom_studio' && <CustomStudioMode state={printerState} />}
+              {activeTheme === 'immersive' && <ImmersiveIndustrial state={printerState} />}
+            </>
+          )}
+          
+          {/* Render Dedicated Applications & Modules (All dynamically themed) */}
+          {activeView === 'help_center' && <MaintenanceHelpCenter />}
+          {activeView === 'radio_analog' && <RetroAnalogRadio />}
+          {activeView === 'browser_center' && <WebBrowserCenter />}
+          {activeView === 'mini_games' && <MiniGamesCenter />}
+          {activeView === 'weather_calendar' && <WeatherCalendarCenter />}
+          {activeView === 'notes_center' && <OperatorNotesCenter />}
+
+          {activeView === 'full_calib' && (
+            <div className="w-full h-full p-2 sm:p-3">
+              <FullCalibrationSuite state={printerState} />
+            </div>
+          )}
+          {activeView === 'imu_lab' && (
+            <div className="w-full h-full p-2 sm:p-3">
+              <ImuVibrationLab state={printerState} />
+            </div>
+          )}
+          {activeView === 'workshop' && (
+            <div className="w-full h-full p-2 sm:p-3">
+              <WorkshopTools state={printerState} />
+            </div>
+          )}
+          {activeView === 'media_ai' && (
+            <div className="w-full h-full p-2 sm:p-3">
+              <MediaHub />
+            </div>
+          )}
+          {activeView === 'gc9a01_dial' && (
+            <div className="w-full h-full p-2 sm:p-3 flex items-center justify-center">
+              <div className="w-full max-w-md h-full max-h-[500px]">
+                <Gc9a01Encoder state={printerState} />
+              </div>
+            </div>
+          )}
+        </Suspense>
       </main>
+
+      {/* Floating Persistent Radio & MP3 Mini Player Widget (Continuous Playback Anywhere) */}
+      <FloatingRadioWidget onOpenFullRadio={() => setActiveView('radio_analog')} />
 
       {/* Daily Animated Printing Assistant Robot */}
       <DailyPrintRobot onOpenHelpCenter={() => setActiveView('help_center')} />
@@ -1082,7 +1097,11 @@ function HmiAppInner() {
 export function App() {
   return (
     <ThemeProvider>
-      <HmiAppInner />
+      <RadioProvider>
+        <VirtualKeyboardProvider>
+          <HmiAppInner />
+        </VirtualKeyboardProvider>
+      </RadioProvider>
     </ThemeProvider>
   );
 }

@@ -32,7 +32,10 @@ export const ImmersiveIndustrial: React.FC<ImmersiveIndustrialProps> = ({ state 
   const lastAngleRef = useRef<number>(0);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
 
-  // Live system clock & MCU load jitter
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Live system clock
   useEffect(() => {
     const startTime = Date.now() - 5095000;
     const interval = setInterval(() => {
@@ -45,55 +48,56 @@ export const ImmersiveIndustrial: React.FC<ImmersiveIndustrialProps> = ({ state 
       const secs = String(diffSec % 60).padStart(2, '0');
       setUptimeStr(`${hrs}:${mins}:${secs}`);
 
-      // Slight MCU load jitter for realism
-      const baseLoad = state.printStats.state === 'printing' ? 24.8 : 11.2;
-      const jitter = (Math.sin(Date.now() * 0.001) * 2.5 + Math.random() * 1.5).toFixed(1);
-      setMcuLoad(`${(baseLoad + parseFloat(jitter)).toFixed(1)}%`);
+      const baseLoad = stateRef.current.printStats.state === 'printing' ? 24.8 : 8.5;
+      setMcuLoad(`${baseLoad.toFixed(1)}%`);
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [state.printStats.state]);
+  }, []);
 
   // Auto-scroll console when logs arrive
   useEffect(() => {
     if (consoleBottomRef.current) {
       consoleBottomRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [state.logs]);
+  }, [state.logs.length]);
 
-  // Real-time 60fps Oscilloscope & IMU Vector Canvas Animation Loop
+  // Efficient 30fps Oscilloscope & IMU Vector Canvas Animation Loop
   useEffect(() => {
     let animId: number;
     const scopeCanvas = scopeCanvasRef.current;
     const imuCanvas = imuCanvasRef.current;
     if (!scopeCanvas || !imuCanvas) return;
 
+    scopeCanvas.width = 400;
+    scopeCanvas.height = 180;
+    imuCanvas.width = 120;
+    imuCanvas.height = 80;
+
     const scopeCtx = scopeCanvas.getContext('2d');
     const imuCtx = imuCanvas.getContext('2d');
     if (!scopeCtx || !imuCtx) return;
 
     let time = 0;
+    let lastRenderTime = 0;
 
-    const render = () => {
+    const sWidth = 400;
+    const sHeight = 180;
+    const iWidth = 120;
+    const iHeight = 80;
+
+    const render = (now: number) => {
+      if (now - lastRenderTime < 33) {
+        animId = requestAnimationFrame(render);
+        return;
+      }
+      lastRenderTime = now;
       time += 0.05;
 
-      // Handle dynamic canvas sizing
-      const sWidth = scopeCanvas.clientWidth || 400;
-      const sHeight = scopeCanvas.clientHeight || 200;
-      if (scopeCanvas.width !== sWidth || scopeCanvas.height !== sHeight) {
-        scopeCanvas.width = sWidth;
-        scopeCanvas.height = sHeight;
-      }
-
-      const iWidth = imuCanvas.clientWidth || 100;
-      const iHeight = imuCanvas.clientHeight || 64;
-      if (imuCanvas.width !== iWidth || imuCanvas.height !== iHeight) {
-        imuCanvas.width = iWidth;
-        imuCanvas.height = iHeight;
-      }
+      const curState = stateRef.current;
 
       // --- 1. Scope Canvas Render ---
-      scopeCtx.fillStyle = 'rgba(5, 5, 5, 0.2)';
+      scopeCtx.fillStyle = 'rgba(5, 5, 5, 0.25)';
       scopeCtx.fillRect(0, 0, sWidth, sHeight);
 
       // Industrial Grid Lines
@@ -119,32 +123,36 @@ export const ImmersiveIndustrial: React.FC<ImmersiveIndustrialProps> = ({ state 
       scopeCtx.strokeStyle = '#00ff41';
       scopeCtx.lineWidth = 2;
       scopeCtx.shadowColor = '#00ff41';
-      scopeCtx.shadowBlur = 6;
+      scopeCtx.shadowBlur = 4;
       scopeCtx.beginPath();
       scopeCtx.moveTo(0, sHeight / 2);
 
-      const extRatio = state.extruder.actual / (state.extruder.target || 220);
-      const amp1 = 20 * Math.max(0.2, extRatio);
+      const extTarget = curState.extruder.target || 200;
+      const extRatio = curState.extruder.actual > 0 ? curState.extruder.actual / extTarget : 0.05;
+      const amp1 = 20 * Math.max(0.1, Math.min(1.5, extRatio));
 
-      for (let x = 0; x < sWidth; x += 2) {
-        const y = sHeight / 2 - 15 + Math.sin(x * 0.04 + time * 1.5) * amp1 + (Math.sin(x * 0.12 + time * 3) * 2);
+      for (let x = 0; x < sWidth; x += 4) {
+        const y = sHeight / 2 - 15 + Math.sin(x * 0.04 + time * 1.5) * amp1;
         scopeCtx.lineTo(x, y);
       }
       scopeCtx.stroke();
       scopeCtx.restore();
 
-      // Trace 2: IMU-X / Bed Waveform (#ff3333 Red / Orange)
+      // Trace 2: Bed Waveform (#ff3333 Red / Orange)
       scopeCtx.save();
       scopeCtx.strokeStyle = '#ff3333';
       scopeCtx.lineWidth = 1.5;
       scopeCtx.shadowColor = '#ff3333';
-      scopeCtx.shadowBlur = 4;
+      scopeCtx.shadowBlur = 3;
       scopeCtx.beginPath();
       scopeCtx.moveTo(0, sHeight / 2 + 25);
 
-      const imuAmp = 12 + state.imu.vibrationRms * 8;
-      for (let x = 0; x < sWidth; x += 2) {
-        const y = sHeight / 2 + 25 + Math.cos(x * 0.02 + time * 0.8) * imuAmp + (Math.sin(x * 0.08 + time * 2.2) * 3);
+      const bedTarget = curState.bed.target || 60;
+      const bedRatio = curState.bed.actual > 0 ? curState.bed.actual / bedTarget : 0.05;
+      const bedAmp = 10 * Math.max(0.1, Math.min(1.5, bedRatio));
+
+      for (let x = 0; x < sWidth; x += 4) {
+        const y = sHeight / 2 + 25 + Math.cos(x * 0.03 + time * 0.8) * bedAmp;
         scopeCtx.lineTo(x, y);
       }
       scopeCtx.stroke();
@@ -172,15 +180,13 @@ export const ImmersiveIndustrial: React.FC<ImmersiveIndustrialProps> = ({ state 
       imuCtx.lineTo(centerX, centerY + radius);
       imuCtx.stroke();
 
-      // Live G-Force Vector Line
-      const vx = state.imu.gx * 14 + Math.cos(time * 2) * (state.imu.vibrationRms * 10);
-      const vy = state.imu.gy * 14 + Math.sin(time * 3) * (state.imu.vibrationRms * 10);
+      // Live Vector Point
+      const vx = curState.imu.gx * 14;
+      const vy = curState.imu.gy * 14;
 
       imuCtx.save();
       imuCtx.strokeStyle = '#00ff41';
       imuCtx.lineWidth = 2;
-      imuCtx.shadowColor = '#00ff41';
-      imuCtx.shadowBlur = 4;
       imuCtx.beginPath();
       imuCtx.moveTo(centerX, centerY);
       imuCtx.lineTo(centerX + vx, centerY + vy);
@@ -196,12 +202,12 @@ export const ImmersiveIndustrial: React.FC<ImmersiveIndustrialProps> = ({ state 
       animId = requestAnimationFrame(render);
     };
 
-    render();
+    animId = requestAnimationFrame(render);
 
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [state]);
+  }, []);
 
   // GC9A01 Rotary Dial Drag Handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

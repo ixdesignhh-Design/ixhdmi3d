@@ -27,6 +27,9 @@ export const OscilloscopeTektronix: React.FC<OscilloscopeTektronixProps> = ({ st
   const [phosphorMode, setPhosphorMode] = useState<'emerald' | 'amber'>('emerald');
   const [subView, setSubView] = useState<'scope' | 'encoder' | 'imu' | 'workshop' | 'terminal'>('scope');
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   // History buffer for oscilloscope traces
   const historyRef = useRef<{
     ext: number[];
@@ -40,7 +43,7 @@ export const OscilloscopeTektronix: React.FC<OscilloscopeTektronixProps> = ({ st
     imu: new Array(300).fill(0)
   });
 
-  // 60 FPS CRT Phosphor Oscilloscope Canvas Render Loop
+  // 30 FPS CRT Phosphor Oscilloscope Canvas Render Loop
   useEffect(() => {
     let animId: number;
     const canvas = canvasRef.current;
@@ -49,22 +52,30 @@ export const OscilloscopeTektronix: React.FC<OscilloscopeTektronixProps> = ({ st
     if (!ctx) return;
 
     let scanlineY = 0;
+    let lastTime = 0;
 
-    const render = () => {
+    const render = (time: number) => {
+      if (time - lastTime < 33) {
+        animId = requestAnimationFrame(render);
+        return;
+      }
+      lastTime = time;
       scanlineY = (scanlineY + 3) % canvas.height;
+
+      const curState = stateRef.current;
 
       // Append latest printer state into circular buffers
       const hist = historyRef.current;
-      hist.ext.push(state.extruder.actual);
+      hist.ext.push(curState.extruder.actual);
       if (hist.ext.length > 300) hist.ext.shift();
 
-      hist.bed.push(state.bed.actual);
+      hist.bed.push(curState.bed.actual);
       if (hist.bed.length > 300) hist.bed.shift();
 
-      hist.vel.push(state.limits.velocity);
+      hist.vel.push(curState.limits.velocity);
       if (hist.vel.length > 300) hist.vel.shift();
 
-      hist.imu.push(state.imu.gx * 40 + Math.sin(Date.now() * 0.02) * (state.imu.vibrationRms * 20));
+      hist.imu.push(curState.imu.gx * 40);
       if (hist.imu.length > 300) hist.imu.shift();
 
       const w = canvas.width;
@@ -175,12 +186,12 @@ export const OscilloscopeTektronix: React.FC<OscilloscopeTektronixProps> = ({ st
       animId = requestAnimationFrame(render);
     };
 
-    render();
+    animId = requestAnimationFrame(render);
 
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [activeChannel, phosphorMode, state]);
+  }, [activeChannel, phosphorMode]);
 
   return (
     <div

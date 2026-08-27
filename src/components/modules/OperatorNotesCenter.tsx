@@ -8,7 +8,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { soundSynth } from '../../audio/synth';
-import { VirtualKeyboard } from '../common/VirtualKeyboard';
+import { useVirtualKeyboard } from '../../context/VirtualKeyboardContext';
 import { useAppTheme } from '../../context/ThemeContext';
 import { FileText, Plus, Trash2, Save, Keyboard as KeyboardIcon, CheckCircle, Sparkles } from 'lucide-react';
 
@@ -50,7 +50,7 @@ export const OperatorNotesCenter: React.FC = () => {
   });
 
   const [activeNoteId, setActiveNoteId] = useState<string>(notes[0]?.id || 'n1');
-  const [keyboardOpen, setKeyboardOpen] = useState<boolean>(false);
+  const { toggleKeyboard } = useVirtualKeyboard();
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
   useEffect(() => {
@@ -184,7 +184,6 @@ export const OperatorNotesCenter: React.FC = () => {
               <textarea
                 value={activeNote.content}
                 onChange={(e) => handleUpdateContent(e.target.value)}
-                onClick={() => setKeyboardOpen(true)}
                 rows={9}
                 className={`w-full p-3 ${themeStyles.inputBg} rounded-xl text-xs sm:text-sm outline-none resize-none leading-relaxed transition-colors`}
                 placeholder="Wpisz treść notatki..."
@@ -194,11 +193,14 @@ export const OperatorNotesCenter: React.FC = () => {
             {/* Bottom Actions */}
             <div className="flex items-center justify-between pt-2 border-t opacity-90">
               <button
-                onClick={() => setKeyboardOpen(!keyboardOpen)}
+                onClick={() => {
+                  soundSynth.playMembraneSnap();
+                  toggleKeyboard();
+                }}
                 className={`px-3 py-1.5 ${themeStyles.secondaryBtn} text-xs font-bold flex items-center gap-1.5`}
               >
                 <KeyboardIcon className="w-4 h-4" />
-                <span>{keyboardOpen ? 'SCHOWAJ KLAWIATURĘ' : 'KLAWIATURA EKRANOWA'}</span>
+                <span>KLAWIATURA EKRANOWA</span>
               </button>
 
               <div className="flex items-center gap-2">
@@ -220,17 +222,6 @@ export const OperatorNotesCenter: React.FC = () => {
                 </button>
               </div>
             </div>
-
-            {/* Virtual Keyboard on Touch */}
-            {keyboardOpen && (
-              <div className="pt-2 animate-in slide-in-from-bottom">
-                <VirtualKeyboard
-                  value={activeNote.content}
-                  onChange={(val) => handleUpdateContent(val)}
-                  onClose={() => setKeyboardOpen(false)}
-                />
-              </div>
-            )}
           </div>
         )}
       </div>

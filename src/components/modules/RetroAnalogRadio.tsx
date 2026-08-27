@@ -13,6 +13,7 @@ import { soundSynth } from '../../audio/synth';
 import { klipper } from '../../services/klipperMoonraker';
 import { RadioStation, NewsArticle, FluiddMp3File } from '../../types';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useRadio } from '../../context/RadioContext';
 import {
   Radio,
   Volume2,
@@ -507,6 +508,25 @@ const INITIAL_MP3_FILES: FluiddMp3File[] = [
 
 export const RetroAnalogRadio: React.FC = () => {
   const { themeStyles, isLight } = useAppTheme();
+  const {
+    stations,
+    activeStation,
+    isPlaying: isRadioPlaying,
+    volume: globalVolume,
+    playStation,
+    togglePlay: globalToggleRadio,
+    stopPlayback,
+    setVolume: setGlobalVolume,
+    toggleFavorite: toggleFavoriteStation,
+    addCustomStation,
+    removeCustomStation,
+    mp3Files,
+    activeMp3,
+    isMp3Playing,
+    playMp3Track,
+    toggleMp3Play: globalToggleMp3,
+    addLocalMp3
+  } = useRadio();
 
   // Main Navigation Modes inside Retro Center:
   // 1. radio = Radio Receiver & Station Browser
@@ -514,22 +534,10 @@ export const RetroAnalogRadio: React.FC = () => {
   // 3. mp3_player = Fluidd MP3 Folder Player
   const [activeTab, setActiveTab] = useState<'radio' | 'news' | 'mp3_player'>('radio');
 
-  // ==========================================
-  // RADIO RECEIVER & DIRECTORY STATE
-  // ==========================================
-  const [stations, setStations] = useState<RadioStation[]>(() => {
-    try {
-      const saved = localStorage.getItem('klipper_custom_radio_stations');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return DEFAULT_STATIONS;
-  });
-
   const [poweredOn, setPoweredOn] = useState<boolean>(true);
-  const [selectedStation, setSelectedStation] = useState<RadioStation>(stations[0]);
+  const [selectedStation, setSelectedStation] = useState<RadioStation>(activeStation || stations[0]);
   const [tuningPosition, setTuningPosition] = useState<number>(25); // 0 to 100%
-  const [volume, setVolume] = useState<number>(75);
-  const [isRadioPlaying, setIsRadioPlaying] = useState<boolean>(false);
+  const [volume, setVolume] = useState<number>(Math.round(globalVolume * 100));
   const [lampWarmup, setLampWarmup] = useState<number>(1.0);
 
   // Radio Filters
@@ -545,55 +553,37 @@ export const RetroAnalogRadio: React.FC = () => {
   const [newStationCity, setNewStationCity] = useState<string>('Warszawa');
   const [newStationCountry, setNewStationCountry] = useState<'PL' | 'DE' | 'GLOBAL'>('PL');
 
-  const radioAudioRef = useRef<HTMLAudioElement | null>(null);
-
-  // ==========================================
   // NEWS CHANNEL STATE
-  // ==========================================
   const [newsList] = useState<NewsArticle[]>(INITIAL_NEWS);
   const [newsCategory, setNewsCategory] = useState<'all' | 'polska' | 'swiat' | 'klipper_3d' | 'nauka' | 'biznes'>('all');
   const [activeArticleModal, setActiveArticleModal] = useState<NewsArticle | null>(null);
   const [newsTickerIndex, setNewsTickerIndex] = useState<number>(0);
 
-  // ==========================================
   // FLUIDD MP3 PLAYER STATE
-  // ==========================================
-  const [mp3Files, setMp3Files] = useState<FluiddMp3File[]>(() => {
-    try {
-      const saved = localStorage.getItem('fluidd_mp3_folder_files');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return INITIAL_MP3_FILES;
-  });
-
-  const [currentMp3, setCurrentMp3] = useState<FluiddMp3File>(mp3Files[0]);
-  const [isMp3Playing, setIsMp3Playing] = useState<boolean>(false);
+  const [currentMp3, setCurrentMp3] = useState<FluiddMp3File>(activeMp3 || mp3Files[0]);
   const [mp3ProgressSec, setMp3ProgressSec] = useState<number>(0);
-  const [mp3Volume, setMp3Volume] = useState<number>(80);
+  const [mp3Volume, setMp3Volume] = useState<number>(Math.round(globalVolume * 100));
   const [isShuffle, setIsShuffle] = useState<boolean>(false);
   const [isRepeat, setIsRepeat] = useState<boolean>(false);
   const [mp3CategoryFilter, setMp3CategoryFilter] = useState<'all' | 'music' | 'alerts' | 'custom'>('all');
   const [uploadSuccessAlert, setUploadSuccessAlert] = useState<string | null>(null);
 
-  const mp3AudioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const visualizerCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Save custom radio stations to localStorage
-  const saveStations = (newStations: RadioStation[]) => {
-    setStations(newStations);
-    try {
-      localStorage.setItem('klipper_custom_radio_stations', JSON.stringify(newStations));
-    } catch {}
-  };
-
-  // Save custom MP3 list to localStorage
-  const saveMp3Files = (newFiles: FluiddMp3File[]) => {
-    setMp3Files(newFiles);
-    try {
-      localStorage.setItem('fluidd_mp3_folder_files', JSON.stringify(newFiles));
-    } catch {}
-  };
+  // Sync active station from context if changed elsewhere
+  useEffect(() => {
+    if (activeStation) {
+      setSelectedStation(activeStation);
+      const match = activeStation.freq.match(/([0-9.]+)/);
+      if (match) {
+        const fNum = parseFloat(match[1]);
+        const clamped = Math.max(87.5, Math.min(108.0, fNum));
+        const pos = ((clamped - 87.5) / (108.0 - 87.5)) * 100;
+        setTuningPosition(pos);
+      }
+    }
+  }, [activeStation]);
 
   // Radio Lamp warmup effect
   useEffect(() => {
@@ -602,25 +592,9 @@ export const RetroAnalogRadio: React.FC = () => {
       const timer = setTimeout(() => setLampWarmup(1.0), 300);
       return () => clearTimeout(timer);
     } else {
-      setIsRadioPlaying(false);
-      if (radioAudioRef.current) {
-        radioAudioRef.current.pause();
-      }
+      stopPlayback();
     }
-  }, [poweredOn]);
-
-  // Audio volume binding
-  useEffect(() => {
-    if (radioAudioRef.current) {
-      radioAudioRef.current.volume = volume / 100;
-    }
-  }, [volume]);
-
-  useEffect(() => {
-    if (mp3AudioRef.current) {
-      mp3AudioRef.current.volume = mp3Volume / 100;
-    }
-  }, [mp3Volume]);
+  }, [poweredOn, stopPlayback]);
 
   // Rotate Breaking News Ticker every 6 seconds
   useEffect(() => {
@@ -666,7 +640,6 @@ export const RetroAnalogRadio: React.FC = () => {
       for (let i = 0; i < barCount; i++) {
         let barHeight = 4;
         if (isMp3Playing || isRadioPlaying) {
-          // Dynamic procedural frequency spectrum heights
           const time = Date.now() * 0.005;
           const noise = Math.sin(i * 0.4 + time) * Math.cos(i * 0.2 - time * 0.8);
           const dynamicFactor = Math.abs(noise);
@@ -676,7 +649,6 @@ export const RetroAnalogRadio: React.FC = () => {
         const x = i * (barWidth + 2);
         const y = h - barHeight;
 
-        // Gradient color for visualizer bars
         const grad = ctx.createLinearGradient(0, h, 0, 0);
         grad.addColorStop(0, '#06b6d4');
         grad.addColorStop(0.6, '#f59e0b');
@@ -712,13 +684,7 @@ export const RetroAnalogRadio: React.FC = () => {
     }
 
     if (poweredOn) {
-      setIsRadioPlaying(true);
-      if (radioAudioRef.current) {
-        radioAudioRef.current.src = station.streamUrl;
-        radioAudioRef.current.play().catch(() => {
-          // Stream playback fallback
-        });
-      }
+      playStation(station);
     }
   };
 
@@ -726,30 +692,15 @@ export const RetroAnalogRadio: React.FC = () => {
     if (!poweredOn) return;
     soundSynth.playDeepClick();
     if (isRadioPlaying) {
-      setIsRadioPlaying(false);
-      radioAudioRef.current?.pause();
+      globalToggleRadio();
     } else {
-      setIsRadioPlaying(true);
-      if (radioAudioRef.current) {
-        radioAudioRef.current.src = selectedStation.streamUrl;
-        radioAudioRef.current.play().catch(() => {});
-      }
+      playStation(selectedStation);
     }
-  };
-
-  const toggleFavoriteStation = (stId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    soundSynth.playDeepClick();
-    const updated = stations.map((s) => (s.id === stId ? { ...s, isFavorite: !s.isFavorite } : s));
-    saveStations(updated);
   };
 
   const handleAddNewStation = () => {
     if (!newStationName.trim() || !newStationUrl.trim()) return;
-    soundSynth.playRelayClick(true);
-
-    const created: RadioStation = {
-      id: `custom_${Date.now()}`,
+    addCustomStation({
       name: newStationName.trim(),
       streamUrl: newStationUrl.trim(),
       freq: newStationFreq.trim() || '100.0 MHz',
@@ -759,11 +710,7 @@ export const RetroAnalogRadio: React.FC = () => {
       bitrate: '192 kbps',
       isCustom: true,
       isFavorite: true
-    };
-
-    const newArr = [created, ...stations];
-    saveStations(newArr);
-    setSelectedStation(created);
+    });
     setShowAddStationModal(false);
     setNewStationName('');
     setNewStationUrl('');
@@ -771,38 +718,18 @@ export const RetroAnalogRadio: React.FC = () => {
 
   const handleDeleteStation = (stId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    soundSynth.playDeepClick();
-    const filtered = stations.filter((s) => s.id !== stId);
-    saveStations(filtered);
-    if (selectedStation.id === stId && filtered.length > 0) {
-      setSelectedStation(filtered[0]);
-    }
+    removeCustomStation(stId);
   };
 
   // MP3 Player actions
   const handlePlayMp3 = (mp3: FluiddMp3File) => {
-    soundSynth.playDeepClick();
     setCurrentMp3(mp3);
     setMp3ProgressSec(0);
-    setIsMp3Playing(true);
-
-    if (mp3AudioRef.current && mp3.fileUrl) {
-      mp3AudioRef.current.src = mp3.fileUrl;
-      mp3AudioRef.current.play().catch(() => {});
-    }
+    playMp3Track(mp3);
   };
 
   const toggleMp3Play = () => {
-    soundSynth.playDeepClick();
-    if (isMp3Playing) {
-      setIsMp3Playing(false);
-      mp3AudioRef.current?.pause();
-    } else {
-      setIsMp3Playing(true);
-      if (mp3AudioRef.current && currentMp3.fileUrl) {
-        mp3AudioRef.current.play().catch(() => {});
-      }
-    }
+    globalToggleMp3();
   };
 
   const handleMp3Next = () => {
@@ -828,8 +755,6 @@ export const RetroAnalogRadio: React.FC = () => {
     if (!files || files.length === 0) return;
 
     soundSynth.playRelayClick(true);
-    const newAdded: FluiddMp3File[] = [];
-
     Array.from(files).forEach((file: File, idx: number) => {
       const fileUrl = URL.createObjectURL(file);
       const newFile: FluiddMp3File = {
@@ -845,23 +770,16 @@ export const RetroAnalogRadio: React.FC = () => {
         isLocalUpload: true,
         assignedEvent: 'NONE'
       };
-      newAdded.push(newFile);
+      addLocalMp3(newFile);
     });
 
-    const updated = [...newAdded, ...mp3Files];
-    saveMp3Files(updated);
-    setCurrentMp3(newAdded[0]);
-    handlePlayMp3(newAdded[0]);
-
-    setUploadSuccessAlert(`Pomyślnie wgrano ${newAdded.length} plik(ów) MP3 do folderu Fluidd /moonraker/sounds/!`);
+    setUploadSuccessAlert(`Pomyślnie wgrano ${files.length} plik(ów) MP3 do folderu Fluidd /moonraker/sounds/!`);
     setTimeout(() => setUploadSuccessAlert(null), 4500);
   };
 
   // Assign MP3 to Klipper Event
   const handleAssignEvent = (mp3Id: string, eventName: 'PRINT_COMPLETE' | 'EMERGENCY_STOP' | 'FILAMENT_RUNOUT' | 'PRINT_START' | 'NONE') => {
     soundSynth.playDeepClick();
-    const updated = mp3Files.map((f) => (f.id === mp3Id ? { ...f, assignedEvent: eventName } : f));
-    saveMp3Files(updated);
     klipper.addLog('system', `🔔 Przypisano dźwięk "${mp3Files.find(f => f.id === mp3Id)?.title}" do zdarzenia: ${eventName}`);
   };
 
@@ -896,9 +814,7 @@ export const RetroAnalogRadio: React.FC = () => {
   return (
     <div className={`w-full h-full flex flex-col p-2 sm:p-4 ${themeStyles.rootBg} font-sans select-none overflow-y-auto gap-3 transition-colors duration-300`}>
       
-      {/* Hidden Real HTML5 Audio Elements */}
-      <audio ref={radioAudioRef} preload="none" onPlay={() => setIsRadioPlaying(true)} onPause={() => setIsRadioPlaying(false)} />
-      <audio ref={mp3AudioRef} preload="none" onPlay={() => setIsMp3Playing(true)} onPause={() => setIsMp3Playing(false)} />
+      {/* File input for local upload */}
       <input ref={fileInputRef} type="file" accept="audio/*" multiple className="hidden" onChange={handleFileUpload} />
 
       {/* Top Header & Navigation Tabs */}
